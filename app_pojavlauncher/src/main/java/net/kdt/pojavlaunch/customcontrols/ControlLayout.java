@@ -52,6 +52,8 @@ public class ControlLayout extends FrameLayout {
 	private boolean mModifiable = false;
 	private boolean mIsModified;
 	private boolean mControlVisible = false;
+	/* Set by the Hide GUI button, stays until it is tapped again */
+	private boolean mToggledHidden = false;
 
 	private EditControlSideDialog mControlDialog = null;
 	private ControlHandleView mHandleView;
@@ -97,6 +99,8 @@ public class ControlLayout extends FrameLayout {
 
 		System.gc();
 		mapTable.clear();
+		// A new layout may not have a Hide GUI button, so never carry the hidden state over
+		mToggledHidden = false;
 
 		// Cleanup buttons only when input layout is null
 		if (controlLayout == null) return;
@@ -235,8 +239,8 @@ public class ControlLayout extends FrameLayout {
 	}
 
 	public void toggleControlVisible(){
-		mControlVisible = !mControlVisible;
-		setControlVisible(mControlVisible);
+		mToggledHidden = !mToggledHidden;
+		setControlVisible(!mToggledHidden);
 	}
 
 	public float getLayoutScale(){
@@ -250,9 +254,23 @@ public class ControlLayout extends FrameLayout {
 	public void setControlVisible(boolean isVisible) {
 		if (mModifiable) return; // Not using on custom controls activity
 
-		mControlVisible = isVisible;
+		mControlVisible = isVisible && !mToggledHidden;
 		for(ControlInterface button : getButtonChildren()){
-			button.setVisible(((button.getProperties().displayInGame && isGrabbing()) || (button.getProperties().displayInMenu && !isGrabbing())) && isVisible);
+			button.setVisible(((button.getProperties().displayInGame && isGrabbing()) || (button.getProperties().displayInMenu && !isGrabbing())) && mControlVisible);
+			applyConquerStyle(button);
+		}
+	}
+
+	/** Semi-transparent buttons, a faded Hide GUI button, and no middle click on the default layout */
+	private void applyConquerStyle(ControlInterface button) {
+		ControlData properties = button.getProperties();
+		if (properties.containsKeycode(ControlData.SPECIALBTN_TOGGLECTRL)) {
+			button.getControlView().setAlpha(mToggledHidden ? 0.2f : 0.6f);
+			return;
+		}
+		button.getControlView().setAlpha(Math.min(properties.opacity, 0.6f));
+		if ("./default".equals(mLayoutFileName) && properties.containsKeycode(ControlData.SPECIALBTN_MOUSEMID)) {
+			button.getControlView().setVisibility(View.GONE);
 		}
 	}
 
