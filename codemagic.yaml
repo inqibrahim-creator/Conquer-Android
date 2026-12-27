@@ -13,8 +13,10 @@ workflows:
       - name: Get JRE 8
         script: |
           set -e
-          curl -fL -o /tmp/jre8.zip https://nightly.link/AngelAuraMC/angelauramc-openjdk-build/workflows/build/buildjre8/jre8-pojav.zip
-          unzip -o /tmp/jre8.zip -d app_pojavlauncher/src/main/assets/components/jre
+          curl -fL -o /tmp/amethyst.apk https://github.com/AngelAuraMC/Amethyst-Android/releases/download/1.1.7/Amethyst.apk
+          mkdir -p app_pojavlauncher/src/main/assets/components/jre
+          unzip -o -j /tmp/amethyst.apk 'assets/components/jre/*' -d app_pojavlauncher/src/main/assets/components/jre
+          ls -l app_pojavlauncher/src/main/assets/components/jre
       - name: Get Gradle
         script: |
           set -e
