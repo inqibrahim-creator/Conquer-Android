@@ -17,10 +17,13 @@ import net.kdt.pojavlaunch.value.launcherprofiles.LauncherProfiles;
 import net.kdt.pojavlaunch.value.launcherprofiles.MinecraftProfile;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.Reader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
@@ -29,6 +32,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Installs single mods (and their required dependencies) into the current profile. */
@@ -40,6 +44,8 @@ public class ModInstaller {
     private final String mLoader;
     private final File mModsDir;
     private final Set<String> mDone = new HashSet<>();
+    /** SHA-1 of every jar downloaded by this run, so cleanup keeps them */
+    private final Set<String> mInstalled = new HashSet<>();
 
     private ModInstaller(Context context) throws IOException {
         mContext = context;
@@ -66,7 +72,7 @@ public class ModInstaller {
     public static void installSingle(Context context, int source, String projectId) {
         run(context, installer -> {
             installer.install(source, projectId);
-            return "Mod installed";
+            return "Mod installed" + installer.cleanUpMessage();
         });
     }
 
@@ -80,7 +86,8 @@ public class ModInstaller {
                     failed.add(slug);
                 }
             }
-            if (failed.isEmpty()) return "Performance mods installed";
+            // Only clean up after a complete install, so a failed one never removes a working mod
+            if (failed.isEmpty()) return "Performance mods installed" + installer.cleanUpMessage();
             return "Could not install: " + android.text.TextUtils.join(", ", failed);
         });
     }
@@ -215,9 +222,8 @@ public class ModInstaller {
             } finally {
                 connection.disconnect();
             }
-            StringBuilder hex = new StringBuilder();
-            for (byte b : digest.digest()) hex.append(String.format("%02x", b & 0xff));
-            if (sha1 != null && !sha1.equalsIgnoreCase(hex.toString())) {
+            String hex = toHex(digest.digest());
+            if (sha1 != null && !sha1.equalsIgnoreCase(hex)) {
                 throw new IOException("Download of " + fileName + " was damaged. Try again.");
             }
 
@@ -233,10 +239,114 @@ public class ModInstaller {
             if (!temp.renameTo(target)) throw new IOException("Could not save " + fileName);
             installed.addProperty(projectKey, fileName);
             Tools.write(index.getAbsolutePath(), installed.toString());
+            mInstalled.add(hex);
         } catch (NoSuchAlgorithmException e) {
             throw new IOException(e);
         } finally {
             if (temp.exists()) temp.delete();
         }
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder hex = new StringBuilder();
+        for (byte b : bytes) hex.append(String.format("%02x", b & 0xff));
+        return hex.toString();
+    }
+
+    private static String sha1Of(File file) throws IOException {
+        try (InputStream input = new FileInputStream(file)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-1");
+            byte[] buffer = new byte[16384];
+            int read;
+            while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
+            return toHex(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /** A failed cleanup must not turn a successful install into an error. */
+    private String cleanUpMessage() {
+        try {
+            List<String> removed = removeDuplicates();
+            if (removed.isEmpty()) return "";
+            return ". Removed duplicates: " + android.text.TextUtils.join(", ", removed);
+        } catch (Exception e) {
+            return ". Could not check for duplicate mods.";
+        }
+    }
+
+    /** Keeps one jar per Modrinth project. Jars unknown to Modrinth are never touched. */
+    private List<String> removeDuplicates() throws IOException {
+        List<String> removed = new ArrayList<>();
+        Map<String, File> jars = new HashMap<>();
+        File[] found = mModsDir.listFiles();
+        if (found == null) return removed;
+        for (File file : found) {
+            if (!file.isFile() || !file.getName().toLowerCase().endsWith(".jar")) continue;
+            String hash = sha1Of(file);
+            if (!jars.containsKey(hash)) jars.put(hash, file);
+            else if (file.delete()) removed.add(file.getName());
+        }
+        if (jars.size() < 2) return removed;
+
+        JsonObject body = new JsonObject();
+        JsonArray hashes = new JsonArray();
+        for (String hash : jars.keySet()) hashes.add(hash);
+        body.add("hashes", hashes);
+        body.addProperty("algorithm", "sha1");
+
+        JsonObject versions;
+        HttpURLConnection connection = (HttpURLConnection) new URL("https://api.modrinth.com/v2/version_files").openConnection();
+        try {
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setRequestProperty("User-Agent", "inqibrahim-creator/Conquer-Android");
+            connection.setDoOutput(true);
+            try (OutputStream output = connection.getOutputStream()) {
+                output.write(body.toString().getBytes("UTF-8"));
+            }
+            try (Reader reader = new InputStreamReader(connection.getInputStream(), "UTF-8")) {
+                versions = JsonParser.parseReader(reader).getAsJsonObject();
+            }
+        } finally {
+            connection.disconnect();
+        }
+
+        Map<String, String> best = new HashMap<>();
+        for (Map.Entry<String, JsonElement> entry : versions.entrySet()) {
+            String hash = entry.getKey();
+            String project = entry.getValue().getAsJsonObject().get("project_id").getAsString();
+            String other = best.get(project);
+            if (other == null) {
+                best.put(project, hash);
+                continue;
+            }
+            String loser = hash;
+            if (score(versions, hash).compareTo(score(versions, other)) > 0) {
+                best.put(project, hash);
+                loser = other;
+            }
+            File file = jars.get(loser);
+            if (file != null && file.delete()) removed.add(file.getName());
+        }
+        return removed;
+    }
+
+    /** Higher wins: just installed, then compatible, then newest */
+    private String score(JsonObject versions, String hash) {
+        JsonObject version = versions.getAsJsonObject(hash);
+        boolean loaderOk = contains(version, "loaders", mLoader)
+                || (mLoader.equals("quilt") && contains(version, "loaders", "fabric"));
+        boolean compatible = loaderOk && contains(version, "game_versions", mMcVersion);
+        return (mInstalled.contains(hash) ? "1" : "0") + (compatible ? "1" : "0")
+                + version.get("date_published").getAsString();
+    }
+
+    private static boolean contains(JsonObject object, String key, String value) {
+        for (JsonElement element : object.getAsJsonArray(key)) {
+            if (value.equals(element.getAsString())) return true;
+        }
+        return false;
     }
 }
