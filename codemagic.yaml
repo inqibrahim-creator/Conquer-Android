@@ -10,6 +10,12 @@ workflows:
         script: |
           set -e
           git submodule update --init --recursive --force
+      - name: Rename to Conquer
+        script: |
+          set -e
+          sed -i '' -e '/app_name\|app_short_name/s/Amethyst/Conquer/' app_pojavlauncher/build.gradle
+          sed -i '' -e '/http/!s/Angel Aura Amethyst/Conquer/g' -e '/http/!s/Amethyst/Conquer/g' app_pojavlauncher/src/main/res/values*/strings.xml
+          grep -n 'app_name\|app_short_name' app_pojavlauncher/build.gradle
       - name: Get JRE 8
         script: |
           set -e
