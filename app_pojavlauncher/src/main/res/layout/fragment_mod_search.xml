@@ -8,8 +8,6 @@
     android:paddingHorizontal="@dimen/fragment_padding_medium"
     >
 
-
-
     <!--
         Cosmetic layout to have a better scrolling separation
      -->
@@ -25,8 +23,6 @@
         android:layout_marginHorizontal="@dimen/fragment_padding_medium"
 
         app:layout_constraintTop_toTopOf="parent"
-
-
         >
         <!-- Search text -->
         <EditText
@@ -62,6 +58,25 @@
 
             />
 
+        <Button
+            android:id="@+id/search_mod_type"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            app:layout_constraintTop_toBottomOf="@+id/search_mod_edittext"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/search_mod_performance"
+            />
+
+        <Button
+            android:id="@+id/search_mod_performance"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:text="Install performance mods"
+            app:layout_constraintTop_toBottomOf="@+id/search_mod_edittext"
+            app:layout_constraintStart_toEndOf="@+id/search_mod_type"
+            app:layout_constraintEnd_toEndOf="parent"
+            />
+
         <ProgressBar
             android:id="@+id/search_mod_progressbar"
             style="?android:attr/progressBarStyleHorizontal"
@@ -69,16 +84,11 @@
             android:layout_height="wrap_content"
             android:indeterminate="true"
             android:visibility="gone"
-            app:layout_constraintTop_toBottomOf="@+id/search_mod_edittext"
+            app:layout_constraintTop_toBottomOf="@+id/search_mod_type"
             tools:layout_editor_absoluteX="13dp" />
 
 
     </androidx.constraintlayout.widget.ConstraintLayout>
-
-
-
-
-
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/search_mod_list"

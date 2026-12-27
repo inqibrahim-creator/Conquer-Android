@@ -22,6 +22,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import net.kdt.pojavlaunch.R;
 import net.kdt.pojavlaunch.modloaders.modpacks.ModItemAdapter;
 import net.kdt.pojavlaunch.modloaders.modpacks.api.CommonApi;
+import net.kdt.pojavlaunch.modloaders.modpacks.api.ModInstaller;
 import net.kdt.pojavlaunch.modloaders.modpacks.api.ModpackApi;
 import net.kdt.pojavlaunch.modloaders.modpacks.models.SearchFilters;
 import net.kdt.pojavlaunch.profiles.VersionSelectorDialog;
@@ -79,6 +80,17 @@ public class SearchModFragment extends Fragment implements ModItemAdapter.Search
         mFilterButton = view.findViewById(R.id.search_mod_filter);
 
         mDefaultTextColor = mStatusTextView.getTextColors();
+
+        Button typeButton = view.findViewById(R.id.search_mod_type);
+        Button performanceButton = view.findViewById(R.id.search_mod_performance);
+        typeButton.setText(mSearchFilters.isModpack ? "Show single mods" : "Show modpacks");
+        performanceButton.setOnClickListener(v ->
+                ModInstaller.installPerformanceMods(v.getContext().getApplicationContext()));
+        typeButton.setOnClickListener(v -> {
+            mSearchFilters.isModpack = !mSearchFilters.isModpack;
+            typeButton.setText(mSearchFilters.isModpack ? "Show single mods" : "Show modpacks");
+            searchMods(mSearchEditText.getText().toString());
+        });
 
         mRecyclerview.setLayoutManager(new LinearLayoutManager(getContext()));
         mRecyclerview.setAdapter(mModItemAdapter);
